@@ -1167,7 +1167,7 @@ function deckDisplayName(d) {
 const DECK_SHARE_VERSION = 1;
 // Bump APP_VERSION on each deploy; the self-update check below force-reloads
 // clients still running an older cached copy so fixes always reach everyone.
-const APP_VERSION = '2026.07.01.139';
+const APP_VERSION = '2026.07.01.140';
 async function checkForUpdate() {
   try {
     // Only attempt once per session to avoid reload loops
@@ -7623,13 +7623,19 @@ function deckStatsHtml(uuid, allEntries) {
 function deckGameChangers(entries) {
   return entries.filter(e => { const r = cardRec(e.name); return r && r.gc; }).map(e => e.name);
 }
-function bracketFromGC(n) { return n === 0 ? '≤2' : n <= 3 ? '3' : '4+'; }
+// Brackets beta update, Dec 14 2026: B3 = 1-3 GCs, no fast mana; B4 = up to 6 GCs, at most 3 fast mana; else B5.
+// Scryfall has no field for the GC categories, so the "Permanent Fast Mana" group is listed here.
+const GC_FAST_MANA = new Set(['Ancient Tomb','Chrome Mox',"Gaea's Cradle",'Gemstone Caverns','Grim Monolith',"Lion's Eye Diamond",'Mana Vault',"Mishra's Workshop",'Mox Amber','Mox Diamond','Mox Opal',"Serra's Sanctum"].map(n => n.toLowerCase()));
+function bracketFromGC(gcs) {
+  const n = gcs.length, fast = gcs.filter(g => GC_FAST_MANA.has(String(g).split(' // ')[0].trim().toLowerCase())).length;
+  return n === 0 ? '≤2' : (n <= 3 && !fast) ? '3' : (n <= 6 && fast <= 3) ? '4' : '5';
+}
 function deckBracket(uuid) {
   if (!bulkReady()) return null;
   const entries = wdlParseEntries(uuid);
   if (!entries.length) return null;
   const gcs = deckGameChangers(entries);
-  return { label: bracketFromGC(gcs.length), gcs };
+  return { label: bracketFromGC(gcs), gcs };
 }
 // "B~3 · €123.45 trend" for the deck card on the Decks tab (needs a stored list)
 // Price of a deck's stored list: {total, missing (cards without a price), hasList}
@@ -9472,7 +9478,7 @@ function bracketWinRateHtml(bucket) {
     const t = tally[b.label] = tally[b.label] || { w:0, l:0 };
     if (h.last === 'Win') t.w++; else if (h.last === 'Loss') t.l++;
   }
-  const keys = ['≤2','3','4+'].filter(k => tally[k]);
+  const keys = ['≤2','3','4','5'].filter(k => tally[k]);
   if (!keys.length) return '';
   return `<div style="font-size:12px;color:var(--text2);margin-top:6px">By deck bracket: ${keys.map(k => { const t = tally[k], n = t.w+t.l; return `B${k} <b class="${wrClass(Math.round(t.w/n*100), n)}">${t.w}-${t.l}</b> (${Math.round(t.w/n*100)}%)`; }).join(' · ')}</div>`;
 }
